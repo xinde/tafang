@@ -1,18 +1,31 @@
 import { CONFIG } from '../config.js';
-import { getWeapon, WeaponType } from './weapon.js';
-import { Projectile } from './projectile.js?v=pad-fix';
-import { TACTICS } from './tactics.js';
+import { getWeapon, WeaponType } from './weapon.js?v=balance';
+import { Projectile } from './projectile.js?v=balance';
+import { TACTICS } from './tactics.js?v=balance';
 import { audio } from '../engine/audio.js';
 
 /**
  * 索敌策略：
  * - 'first'：优先攻击最接近基地（沿路径 dist 最大）的怪兽 —— 塔防常规
  * - 'nearest'：优先攻击距离士兵最近的怪兽
+ * - 'specialty'：有专职指令的守卫按护甲、远射或速度挑选敌人
  */
 export const TargetMode = {
   FIRST: 'first',
   NEAREST: 'nearest',
+  SPECIALTY: 'specialty',
 };
+
+// 正数表示 a 更符合本武器的任务。同优先级按行进距离排序。
+function compareSpecialty(key, a, b) {
+  if (key === 'armor') return a.armor - b.armor || a.maxHp - b.maxHp;
+  if (key === 'casters') {
+    const priority = m => !m.ranged ? 0 : m.sealRemaining > 0 ? 1 : 2;
+    return priority(a) - priority(b);
+  }
+  if (key === 'runners') return Number(b.isSlowed) - Number(a.isSlowed) || a.speed - b.speed;
+  return 0;
+}
 
 const TURRET_ROT_SPEED = 8; // 炮塔转向速度（弧度/秒），平滑跟随目标避免抖动
 
@@ -43,10 +56,7 @@ export class Soldier {
     this.col = col;
     this.row = row;
     this.setWeapon(weaponType);
-    this.maxHp = CONFIG.SOLDIER_MAX_HP;
-    this.hp = this.maxHp;
     this.alive = true;       // 远程敌人索敌/攻击先检查 alive
-    this.targetMode = TargetMode.FIRST;
     this._cooldown = 0;
     this.angle = 0;          // 炮塔当前朝向（弧度），平滑跟随发射方向
     this.target = null;      // 当前目标（丢失时保留最后朝向）
@@ -88,6 +98,12 @@ export class Soldier {
   /** 切换武器（保留当前冷却），返回新武器定义 */
   setWeapon(weaponType) {
     const w = getWeapon(weaponType);
+    const healthRatio = this.maxHp ? this.hp / this.maxHp : 1;
+    this.maxHp = w.maxHp ?? CONFIG.SOLDIER_MAX_HP;
+    this.hp = this.maxHp * healthRatio;
+    if (!this.targetMode || this.targetMode === TargetMode.SPECIALTY) {
+      this.targetMode = w.specialty ? TargetMode.SPECIALTY : TargetMode.FIRST;
+    }
     this.weaponType = w.type;
     this.weapon = w;
     this.range = w.range;
@@ -110,7 +126,8 @@ export class Soldier {
   }
 
   setTargetMode(mode) {
-    if (mode !== TargetMode.FIRST && mode !== TargetMode.NEAREST) return false;
+    if (mode !== TargetMode.FIRST && mode !== TargetMode.NEAREST &&
+      !(mode === TargetMode.SPECIALTY && this.weapon.specialty)) return false;
     this.targetMode = mode;
     return true;
   }
@@ -137,11 +154,12 @@ export class Soldier {
       const d = Math.hypot(m.x - this.x, m.y - this.y);
       if (d > this.range) continue;
       if (!best) { best = m; continue; }
-      if (this.targetMode === TargetMode.FIRST) {
-        if ((m.dist || 0) > (best.dist || 0)) best = m;
-      } else {
+      if (this.targetMode === TargetMode.NEAREST) {
         const bd = Math.hypot(best.x - this.x, best.y - this.y);
         if (d < bd) best = m;
+      } else {
+        const priority = this.targetMode === TargetMode.SPECIALTY ? compareSpecialty(this.weapon.specialty.key, m, best) : 0;
+        if (priority > 0 || (!priority && (m.dist || 0) > (best.dist || 0))) best = m;
       }
     }
     return best;
@@ -180,8 +198,11 @@ export class Soldier {
         speed: w.projectileSpeed,
         damage: this.damage,
         aoe: w.aoe,
+        splashFactor: w.splashFactor,
         pierce: w.pierce,
+        bonusPerArmor: w.bonusPerArmor,
         slow: w.slow,
+        seal: w.seal,
         chain: w.chain,
         color: w.color,
         radius: w.projRadius || 4,

@@ -1,4 +1,4 @@
-import { CONFIG } from '../config.js';
+import { CONFIG } from '../config.js?v=balance';
 
 /**
  * 全局强化定义：每级加成比例、基础花费、花费增长、上限。

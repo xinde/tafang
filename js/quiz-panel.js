@@ -1,6 +1,6 @@
 import { audio } from './engine/audio.js';
 import { QUIZ_DIFFICULTIES, QuizBank, QuizGate } from './game/quiz.js?v=tactics';
-import { UPGRADE_DEFS } from './game/upgrade.js';
+import { UPGRADE_DEFS } from './game/upgrade.js?v=balance';
 
 const PREFERENCE = 'emberwatch.quiz-difficulty';
 

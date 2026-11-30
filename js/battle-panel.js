@@ -1,4 +1,4 @@
-import { TACTICS } from './game/tactics.js';
+import { TACTICS } from './game/tactics.js?v=balance';
 
 const byId = id => document.getElementById(id);
 export const tacticDialog = byId('tactic-dialog');
@@ -45,7 +45,13 @@ export function initGuardOrders(tactics) {
     selected = soldier;
     bar.hidden = !soldier;
     if (!soldier) return;
-    for (const btn of buttons) btn.setAttribute('aria-pressed', String(btn.dataset.targetMode === soldier.targetMode));
+    for (const btn of buttons) {
+      if (btn.dataset.targetMode === 'specialty') {
+        btn.hidden = !soldier.weapon.specialty;
+        if (!btn.hidden) btn.textContent = soldier.weapon.specialty.label;
+      }
+      btn.setAttribute('aria-pressed', String(btn.dataset.targetMode === soldier.targetMode));
+    }
     refresh();
   }
   for (const btn of buttons) btn.addEventListener('click', () => {

@@ -1,5 +1,5 @@
 import { CONFIG } from '../config.js';
-import { Projectile } from './projectile.js?v=pad-fix';
+import { Projectile } from './projectile.js?v=balance';
 
 /**
  * 怪兽类型模板。每种类型决定基础血量/速度/金币奖励/体型/颜色/护甲。
@@ -86,6 +86,8 @@ export class Monster {
     this.reachedBase = false;
     this.slowTimer = 0;                     // 剩余减速时长（秒），>0 时按 slowFactor 减速
     this.freezeTimer = 0;                   // 技能冰冻与霜晶减速独立结算
+    this.sealRemaining = 0;
+    this.seal = null;
     this.slowFactor = 1;                    // 减速比例（0..1），1 = 无减速
     this._attackTimer = 0;                  // 远程攻击冷却
     const p = map.getPathPosition(0);
@@ -94,7 +96,7 @@ export class Monster {
   }
 
   /**
-   * 远程攻击目标：射程内最近的防御塔；无塔则基地。都不可及返回 null。
+   * 普通远射先选射程内近卫，再按距离选其他守卫；无可及守卫时选城堡。
    * @param {{soldiers?: Soldier[], base?: {x:number, y:number, lives:number}}} combat 战斗上下文（Wave 注入）
    * @returns {{kind:'soldier'|'base', target:any, dist:number}|null}
    */
@@ -106,7 +108,11 @@ export class Monster {
     for (const s of (combat.soldiers || [])) {
       if (!s.alive || !s.weapon) continue; // 仅装备武器的已部署塔可被攻击
       const d = Math.hypot(s.x - this.x, s.y - this.y);
-      if (d <= range && d < bestD) { bestSoldier = s; bestD = d; }
+      if (d > range) continue;
+      const taunt = Boolean(s.weapon.drawsFire), bestTaunt = Boolean(bestSoldier?.weapon.drawsFire);
+      if (!bestSoldier || (taunt && !bestTaunt) || (taunt === bestTaunt && d < bestD)) {
+        bestSoldier = s; bestD = d;
+      }
     }
     if (bestSoldier) return { kind: 'soldier', target: bestSoldier, dist: bestD };
     if (combat.base && combat.base.lives > 0) {
@@ -128,7 +134,7 @@ export class Monster {
       x: this.x, y: this.y,
       target,                                   // Monster/Soldier/BaseMarker 均具备 x/y/alive/takeDamage 接口
       speed: r.projectileSpeed,
-      damage: r.damage,
+      damage: this.seal ? Math.max(1, Math.round(r.damage * this.seal.shotFactor)) : r.damage,
       color: r.projColor,
       radius: r.projRadius,
       weaponType: null,                         // 不按武器类型取名（回退为 null）
@@ -147,6 +153,7 @@ export class Monster {
    */
   updateRanged(dt, combat) {
     if (!this.ranged || !this.alive) return 1;
+    if (this.freezeTimer > 0) return 0;
     const acq = this.acquireTarget(combat);
     if (!acq) return 1; // 射程内无目标：全速移动
 
@@ -169,6 +176,10 @@ export class Monster {
   update(dt, { speedMul = 1 } = {}) {
     if (!this.alive) return;
     this.freezeTimer = Math.max(0, this.freezeTimer - dt);
+    if (this.seal) {
+      this.sealRemaining = Math.max(0, this.sealRemaining - dt);
+      if (!this.sealRemaining) this.seal = null;
+    }
     if (this.slowTimer > 0) this.slowTimer -= dt;
     let speed = this.speed * speedMul;
     if (this.freezeTimer > 0) speed = 0;
@@ -215,6 +226,13 @@ export class Monster {
     return true;
   }
 
+  /** 同类符印刷新时间；远程普攻在出手时读取倍率，击破回血在结算时读取。 */
+  applySeal(seal) {
+    if (!this.alive || !this.ranged) return;
+    this.seal = seal;
+    this.sealRemaining = seal.duration;
+  }
+
   /**
    * 回血（生命窃取）。不复活已死亡的怪兽，上限钳位到 maxHp。
    * @param {number} amount 回血量
@@ -229,7 +247,7 @@ export class Monster {
 
   /** 远程怪击杀防御塔后的回血比例（0..1，按自身 maxHp 计）；非远程/未配置返回 0 */
   get healOnKill() {
-    return (this.ranged && this.ranged.healOnKill) || 0;
+    return (this.ranged?.healOnKill || 0) * (this.seal?.healFactor ?? 1);
   }
 
   /**
