@@ -43,7 +43,7 @@ test('所有战场的首领锁定最近两座守卫并完整预告两个游戏�
     const a = arena(id), boss = a.addBoss();
     const warning = a.waitForCast();
     assert.equal(warning.remaining, 2);
-    assert.equal(warning.theme, bossStrikeTheme(id));
+    assert.deepEqual(warning.theme, bossStrikeTheme(id));
     assert.equal(warning.theme.name, id === 'tide' ? '潮纹冲击' : '首领冲击');
     const distance = s => Math.hypot(s.x - boss.x, s.y - boss.y);
     const ordered = [...a.soldiers.getAll()].sort((x, y) => distance(x) - distance(y));

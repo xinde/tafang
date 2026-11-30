@@ -123,7 +123,7 @@ export function initCampaign(stages, stage, hasProgress, rotation) {
     else { returnToResult = true; scoreDialog.close(); openMap(); }
   });
 
-  function showResult(won, { waves, economy, soldiers, upgrades }) {
+  function showResult(won, { waves, economy, soldiers, upgrades, tacticReport = '' }) {
     challenge.recordLeaks(waves.leaks);
     challenge.recordDeployment(soldiers.getAll().filter(soldier => soldier.alive).length);
     refreshChallenge();
@@ -151,10 +151,12 @@ export function initCampaign(stages, stage, hasProgress, rotation) {
     const medalResult = (earned ? '★ 获得勋章' : '本局未达成') + '「' + challenge.info.title + '」 · ' + challenge.progress;
     byId('score-challenge').textContent = medalResult;
     byId('score-challenge').classList.toggle('challenge-earned', earned);
+    byId('score-orders').hidden = !tacticReport;
+    byId('score-orders').textContent = tacticReport;
     scoreDialog.dataset.win = String(won);
     byId('btn-continue').textContent = won ? '随机下一关' : '战役地图';
     report = ['余烬守卫 · ' + stage.title, byId('overlay-title').textContent + ' · ' + grade,
-      '波次 ' + wave + '　耐久 ' + lives, '金币 ' + gold + '　守卫 ' + towerCount, medalResult].join('\n');
+      '波次 ' + wave + '　耐久 ' + lives, '金币 ' + gold + '　守卫 ' + towerCount, medalResult, tacticReport].filter(Boolean).join('\n');
     scoreDialog.showModal();
   }
   return {

@@ -1,4 +1,4 @@
-import { BOSS_WINDUP, bossStrikeTheme } from '../game/boss-strike.js';
+import { BOSS_WINDUP, bossStrikeTheme } from '../game/boss-strike.js?v=orders';
 
 /** 预警只跟随模拟时钟。暂停时，石台上的读秒和收拢圆环会一起定格。 */
 export function drawBossWarnings(renderer, waves, stage) {

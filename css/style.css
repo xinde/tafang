@@ -168,11 +168,10 @@ kbd { color: var(--amber); font-family: var(--mono); }
 .setting-line select { min-height: 34px; padding: 3px 6px; font: inherit; color: var(--text); background: var(--deep); border: 1px solid var(--line); }
 .setting-line select:focus-visible { outline: 2px solid var(--brass); }
 #campaign-dialog .setting-line { margin-left: auto; }
-.challenge-line,.tactic-badge { color: var(--brass); font-size: 12px; line-height: 1.45; }
+.challenge-line { color: var(--brass); font-size: 12px; line-height: 1.45; }
 .challenge-line { margin: 7px 1px 0; }
 .challenge-line.challenge-missed { color: var(--muted); }
 #score-challenge.challenge-earned,.stage-record .stage-honor { color: var(--amber); }
-.tactic-badge { margin: 0 0 9px; }
 .stage-honor { color: var(--brass); font-size: 11px; }
 #score-challenge { color: var(--brass); margin: -6px 0 14px; font-size: 13px; }
 .guard-orders,.guard-orders [role="group"] { display: flex; align-items: center; gap: 6px; }
@@ -187,11 +186,30 @@ kbd { color: var(--amber); font-family: var(--mono); }
 #boss-countdown { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 #interrupt-strike { pointer-events: auto; color: #c5f4ee; border-color: #658c88; min-height: 32px; }
 #tactic-instructions,#quiz-explanation { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
+.battle-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.battle-actions > .forecast,.battle-actions > .tactic-dock { flex: 1 1 310px; min-width: 0; margin: 0; }
+.tactic-dock { --order-color: #a9dbe2; display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 9px 12px; background: #1b2c30; border: 1px solid var(--line); box-shadow: inset 3px 0 var(--order-color), 0 3px 0 #0c1517; }
+.tactic-dock[data-tactic="volley"] { --order-color: #f3c87a; background: #303029; }
+.tactic-dock[data-tactic="salvage"] { --order-color: #b4d5a3; background: #23312b; }
+.tactic-dock strong { font-size: 13px; color: var(--order-color); }
+.tactic-dock p,#score-orders { font-size: 12px; color: var(--muted); }
+.tactic-dock .command-action,.tactic-dock .small-button { flex: none; min-height: 38px; padding: 6px 12px; }
+@media (pointer:coarse) {
+  .tactic-dock .command-action,.tactic-dock .small-button { min-height: 44px; }
+}
+.command-action { color: #1a2929; background: var(--order-color); border: 1px solid #e3e5cc; box-shadow: inset 0 -2px #0003; font-size: 13px; }
+.command-action:disabled { background: var(--deep); border-color: var(--line); color: var(--muted); box-shadow: none; }
+@media (hover:hover) {
+  .command-action:not(:disabled)::after { content: ' T'; font: 10px var(--mono); opacity: .72; }
+}
+#game-canvas.is-aiming { outline: 2px dashed var(--amber); outline-offset: -3px; cursor: crosshair; }
+#score-orders { margin: 0 0 14px; }
 #tactic-options { display: grid; gap: 8px; }
 .tactic-card { display: grid; grid-template-columns: 34px 1fr; align-items: center; gap: 10px; padding: 12px; background: var(--deep); border: 1px solid var(--line); text-align: left; }
 .tactic-card .icon { width: 22px; height: 22px; margin: auto; color: var(--brass); }
 .tactic-card strong,.tactic-card small { display: block; }
 .tactic-card small { color: var(--muted); font-weight: 400; margin-top: 3px; line-height: 1.45; }
+.tactic-card .tactic-passive { color: var(--mint); font-size: 11px; }
 .tactic-card:is(:focus-visible,:hover) { border-color: var(--brass); background: var(--raised); }
 #quiz-review { border-top: 1px solid var(--line); padding-top: 10px; }
 #quiz-review .dialog-actions { justify-content: flex-end; gap: 8px; }
@@ -253,7 +271,6 @@ kbd { color: var(--amber); font-family: var(--mono); }
   .arsenal-heading { margin: 0; gap: 5px; } .arsenal-heading h2 { font-size: 16px; }
   .shop-tabs { margin: 0; }
   #deploy-panel,#upgrade-panel,.sell-row,.skills { grid-column: 1 / -1; }
-  .tactic-badge { grid-column: 1 / -1; }
   #campaign-dialog .setting-line { gap: 4px; font-size: 12px; }
   #campaign-dialog .dialog-head { gap: 5px; }
   #campaign-dialog .dialog-head h2 { font-size: 19px; }

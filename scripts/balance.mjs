@@ -12,6 +12,8 @@ const [{ GameMap }, { Economy }, { Soldier, SoldierManager }, { WaveManager, cam
   ['map','economy','soldier','wave','projectile','weapon','upgrade','weather','ultimate','quiz','tactics','stage-challenge'].map(gameModule)
 );
 const { CONFIG } = await import(pathToFileURL(resolve('js/config.js')));
+// 省略 --orders 可重跑旧版的被动战术对照，脚本也可在没有主动指令的旧检出中运行。
+const OrderSystem = process.argv.includes('--orders') ? (await gameModule('tactical-orders')).TacticalOrders : null;
 const config = name => JSON.parse(readFileSync(resolve('config', name + '.json'), 'utf8'));
 const stages = config('maps').maps, formations = config('waves'), climate = config('weather'), questions = config('quiz');
 const seedOption = process.argv.find(arg => arg.startsWith('--seeds='));
@@ -40,6 +42,7 @@ function play(stage, plan, seed) {
   const map = new GameMap(stage), economy = new Economy(stage);
   const soldiers = new SoldierManager(), projectiles = new ProjectileManager(), tactics = new BattleTactics();
   const waves = new WaveManager(map, campaignWaves(formations, stage), {soldiers, tactics});
+  const commands = OrderSystem ? new OrderSystem({tactics,waves,map,soldiers,projectiles,economy}) : null;
   const upgrades = new UpgradeManager(), goal = new StageChallenge(stage);
   const quiz = new QuizGate({bank:new QuizBank(questions), upgrades, economy});
   const ultimate = new UltimateManager({economy, soldiers, basePosition:map.getPathPosition(map.getPathLength())}, stage.difficulty);
@@ -135,6 +138,38 @@ function play(stage, plan, seed) {
     else if (plan.tactic === 'salvage' && waves.remainingEnemies >= 9 && economy.gold < 70 && waves.waveIndex < waves.maxWaves) cast('gold_rush');
     else if (monsters.length >= 4 || monsters.some(m => m.key === 'boss')) cast('meteor');
   }
+  function issueOrder() {
+    if (!commands || plan.basic || !plan.units.length) return;
+    commands.syncWave();
+    if (commands.mine) {
+      if (commands.mine.fuse !== null && commands.insideMine().length >= 3) commands.detonate();
+      return;
+    }
+    if (!commands.canAim()) return;
+    if (tactics.choice === 'shatter') {
+      commands.begin();
+      const road = commands.aimPoints();
+      // 纵深阵守回程，双弩把最后一枚拦截留给突围者，前线炮组在火力入口破冰。
+      let ambush;
+      if (plan.investFirst) ambush = road.at(-1);
+      else if (plan.reserve) ambush = road[Math.floor(road.length * .7)];
+      else ambush = road.find(p => soldiers.getAll().some(s => Math.hypot(s.x-p.x,s.y-p.y) <= s.range));
+      commands.select(ambush || road[Math.floor(road.length / 3)]);
+    } else if (tactics.choice === 'volley') {
+      const targets = commands.visibleEnemies().sort((a,b) => Number(!!b.ranged)-Number(!!a.ranged) || b.dist-a.dist);
+      if (targets.length && commands.begin()) commands.select(targets[0]);
+    } else if (waves.isWaveInProgress()) {
+      const enemies = waves.getActive().filter(m => m.alive);
+      const threatened = waves.bossWarnings[0]?.targets[0];
+      const unit = threatened || soldiers.getAll().find(s => s.alive && enemies.length && !s.acquireTarget(enemies));
+      if (!unit) return;
+      const empty = positions[unit.weapon.type].filter(s => map.canPlace(s.col,s.row));
+      const dest = empty.find(p => enemies.some(m =>
+        Math.hypot(m.x-(p.col+.5)*map.cellSize,m.y-(p.row+.5)*map.cellSize) <= unit.range)) || (threatened && empty[0]);
+      if (dest && commands.begin() && commands.select(unit)) commands.select(dest);
+    }
+  }
+
   function prepare() {
     if (tactics.needsChoice(waves)) assert.ok(tactics.choose(plan.tactic || 'volley',waves));
     if (tactics.choice === 'salvage' && swappedAt !== waves.waveIndex && waves.waveIndex >= 2) {
@@ -146,6 +181,7 @@ function play(stage, plan, seed) {
       swappedAt = waves.waveIndex;
     }
     build();
+    issueOrder();
     if (waves.waveIndex > 0 && plan.tactic === 'salvage' && ultimate.isReady &&
         ULTIMATE_DEFS.gold_rush.prepare && economy.gold < 70 && waves.waveIndex < waves.maxWaves - 1) cast('gold_rush');
     if (plan.basic && waves.waveIndex > 0) return; // 整备时间走满后由引擎自动开波。
@@ -162,9 +198,11 @@ function play(stage, plan, seed) {
       Math.random = weatherRng;
       weather.tick(dt);
       Math.random = skillRng;
+      if (ticks % 15 === 0) issueOrder();
       chooseSkill();
       const monsters = waves.getActive(), live = waves.isWaveInProgress();
-      soldiers.update(dt,{monsters,projectiles,tactic:tactics.choice});
+      commands?.update(dt);
+      soldiers.update(dt,{monsters,projectiles,tactic:commands ? tactics : tactics.choice,focusTarget:commands?.focusTarget});
       projectiles.update(dt,monsters);
       const before = soldiers.getAll().length, previousLeaks = waves.leaks;
       waves.update(dt,economy,undefined,projectiles,weather.modifiers.monsterSpeedMul,ultimate.isFreezeActive);
@@ -173,6 +211,7 @@ function play(stage, plan, seed) {
       goal.recordLeaks(waves.leaks);
       if (live && !waves.isWaveInProgress()) ultimate.endGoldRush();
       ultimate.update(dt,{monsters:waves.getActive(),economy,canvasW:map.cols*map.cellSize,canvasH:map.rows*map.cellSize});
+      commands?.syncWave();
       if (!waves.isWaveInProgress() && !waves.isVictory && !economy.isGameOver()) prepare();
       ticks++;
     }
@@ -181,7 +220,8 @@ function play(stage, plan, seed) {
   const won = !economy.isGameOver() && waves.isVictory;
   return {stage:stage.id,tier:stage.difficulty,plan:plan.id,seed,won,medal:goal.finish(won),wave:waves.waveIndex,
     lives:economy.baseLives,leaks:waves.leaks,leaksByWave,built,lost,builtByType,firstMagicWave,upgrades:spentUpgrades,
-    casts,earnedFromRush,relocated,kills,seconds:Math.round(ticks*dt)};
+    casts,earnedFromRush,relocated,kills,seconds:Math.round(ticks*dt),
+    ...(commands ? {orders:commands.stats,combos:tactics.combos} : {})};
 }
 
 const results = [];

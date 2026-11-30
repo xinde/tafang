@@ -49,6 +49,15 @@ export class EffectManager {
     this.effects.push({kind:'arc', x, y, endX, endY, life:.15, maxLife:.15});
   }
 
+  spawnShards(x, y, radius, count) {
+    const life = count === undefined ? .48 : .85;
+    this.effects.push({kind:'shards', x, y, radius, count, life, maxLife:life});
+  }
+
+  spawnTransfer(x, y, endX, endY) {
+    this.effects.push({kind:'transfer', x, y, endX, endY, life:.55, maxLife:.55});
+  }
+
   /** 怪兽死亡爆裂 */
   spawnDeath(x, y, color = '#e05555') {
     this.effects.push({
@@ -115,6 +124,30 @@ export class EffectManager {
         ctx.lineTo(e.x + dx * .62 + dy * .06, e.y + dy * .62 - dx * .06);
         ctx.lineTo(e.endX, e.endY);
         ctx.lineWidth = 3; ctx.strokeStyle = '#f1f6a0'; ctx.stroke();
+      } else if (e.kind === 'shards') {
+        const r = e.radius * (1 - t * .8);
+        ctx.strokeStyle = '#92e9f6'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(e.x,e.y,r,0,Math.PI*2); ctx.stroke();
+        for (let i=0; i<8; i++) {
+          ctx.save(); ctx.translate(e.x,e.y); ctx.rotate(i*Math.PI/4);
+          ctx.fillStyle = i%2 ? '#d7fcff' : '#63b7e2';
+          ctx.beginPath(); ctx.moveTo(r+7,0); ctx.lineTo(r-5,4);
+          ctx.lineTo(r-13,0); ctx.lineTo(r-5,-4); ctx.closePath(); ctx.fill(); ctx.restore();
+        }
+        if (e.count !== undefined) {
+          ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
+          ctx.lineWidth = 4; ctx.strokeStyle = '#163d4c'; ctx.fillStyle = '#dcfcff';
+          const label = '碎冰 ×' + e.count, y = e.y - 24 - (1-t)*15;
+          ctx.strokeText(label,e.x,y); ctx.fillText(label,e.x,y);
+        }
+      } else if (e.kind === 'transfer') {
+        ctx.strokeStyle = '#ffe1a1'; ctx.lineWidth = 3; ctx.setLineDash([8,6]);
+        ctx.beginPath(); ctx.moveTo(e.x,e.y); ctx.lineTo(e.endX,e.endY); ctx.stroke();
+        ctx.setLineDash([]);
+        for (const [x,y] of [[e.x,e.y],[e.endX,e.endY]]) {
+          const r = 9+(1-t)*16;
+          ctx.strokeRect(x-r,y-r,r*2,r*2);
+        }
       } else if (e.kind === 'death') {
         const r = 6 + (1 - t) * 18;
         ctx.strokeStyle = e.color;

@@ -1,4 +1,4 @@
-import { TACTICS } from './game/tactics.js?v=balance';
+import { TACTICS } from './game/tactics.js?v=orders';
 
 const byId = id => document.getElementById(id);
 export const tacticDialog = byId('tactic-dialog');
@@ -11,14 +11,11 @@ export function initTacticChoice(tactics, waves, onChoose) {
     button.dataset.tactic = key;
     const image = def.portrait ? '<img src="assets/img/turret_' + def.portrait + '.svg" width="30" height="30" alt="">' :
       '<svg class="icon" aria-hidden="true"><use href="assets/img/icons.svg?v=music#' + def.icon + '"/></svg>';
-    button.innerHTML = image + '<span><strong>' + def.name + '</strong><small>' + def.detail + '</small></span>';
+    button.innerHTML = image + '<span><strong>' + def.name + ' · ' + def.command + '</strong><small>' + def.action +
+      '</small><small class="tactic-passive">' + def.detail + '</small></span>';
     button.addEventListener('click', () => {
       if (!tactics.choose(key, waves)) return;
       tacticDialog.close();
-      const badge = byId('chosen-tactic');
-      badge.textContent = '本局战术 · ' + def.name;
-      badge.title = def.detail;
-      badge.hidden = false;
       byId('sell-rate').textContent = '出售返还 ' + Math.round(tactics.refundRate * 100) + '%';
       onChoose(def);
     });
