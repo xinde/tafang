@@ -2,26 +2,29 @@ import { CONFIG, CANVAS_WIDTH, CANVAS_HEIGHT } from './config.js?v=balance';
 import { GameLoop } from './engine/loop.js';
 import { Renderer } from './engine/renderer.js?v=balance';
 import { paintTerrain } from './engine/terrain.js?v=12maps';
-import { Input } from './engine/input.js';
+import { Input } from './engine/input.js?v=orders';
 import { audio } from './engine/audio.js';
 import { BackgroundMusic } from './engine/music.js';
 import { assets } from './engine/assets.js';
 import { GameMap } from './game/map.js?v=tactics';
 import { StageRotation } from './game/stage-rotation.js?v=tactics';
 import { Economy } from './game/economy.js?v=music-repair';
-import { Soldier, SoldierManager } from './game/soldier.js?v=balance';
-import { WaveManager, campaignWaves } from './game/wave.js?v=balance';
-import { ProjectileManager } from './game/projectile.js?v=balance';
-import { EffectManager } from './game/effects.js?v=balance';
+import { Soldier, SoldierManager } from './game/soldier.js?v=orders';
+import { WaveManager, campaignWaves } from './game/wave.js?v=orders';
+import { ProjectileManager } from './game/projectile.js?v=orders';
+import { EffectManager } from './game/effects.js?v=orders';
 import { WEAPONS, WeaponType } from './game/weapon.js?v=balance';
 import { UpgradeManager, UPGRADE_DEFS } from './game/upgrade.js?v=balance';
 import { initQuizPanel } from './quiz-panel.js?v=balance';
-import { BattleTactics } from './game/tactics.js?v=balance';
-import { initTacticChoice, initGuardOrders, tacticDialog } from './battle-panel.js?v=balance';
-import { drawBossWarnings } from './engine/boss-warning.js';
+import { BattleTactics } from './game/tactics.js?v=orders';
+import { TacticalOrders } from './game/tactical-orders.js';
+import { drawOrderGround, drawOrderTargets, drawSupportArrow } from './engine/tactical-overlay.js';
+import { initOrderDock } from './order-dock.js';
+import { initTacticChoice, initGuardOrders, tacticDialog } from './battle-panel.js?v=orders';
+import { drawBossWarnings } from './engine/boss-warning.js?v=orders';
 import { WeatherManager, WeatherFX } from './game/weather.js';
 import { UltimateManager, UltimateType, ULTIMATE_DEFS } from './game/ultimate.js?v=balance';
-import { initCampaign, campaignDialog, guideDialog } from './campaign.js?v=balance';
+import { initCampaign, campaignDialog, guideDialog } from './campaign.js?v=orders';
 import { ENEMY_INTEL, initScouting } from './scouting.js';
 
 const byId = id => document.getElementById(id);
@@ -53,6 +56,7 @@ const waves = new WaveManager(map, level, { soldiers, tactics });
 const scoutDialog = initScouting(waves, level);
 const projectiles = new ProjectileManager();
 const effects = new EffectManager();
+const commands = new TacticalOrders({tactics, waves, soldiers, map, economy, projectiles, effects});
 const upgrades = new UpgradeManager();
 const ultimate = new UltimateManager({economy, soldiers, effects, basePosition: map.getPathPosition(map.getPathLength())}, stage.difficulty);
 const weather = new WeatherManager({
@@ -75,8 +79,14 @@ let gameOver = false;
 const {showResult, recordDeployment, recordEarlyWave, recordLeaks} = initCampaign(
   mapsConfig.maps, stage, () => waves.waveIndex > 0 || soldiers.getAll().length > 0, rotation);
 const orders = initGuardOrders(tactics);
+const orderDock = initOrderDock(commands, input, {blocked: controlsBlocked, onAim: () => {
+  setSellMode(false);
+  refreshShop();
+}});
 const offerTactic = initTacticChoice(tactics, waves, def => {
-  hint('已采用' + def.name);
+  commands.syncWave();
+  orderDock.refresh();
+  hint('已采用' + def.name + '，可在战场下方使用指令');
   audio.play('upgrade');
 });
 let pendingBuild = null;
@@ -162,9 +172,10 @@ waves.setOnKill(m => {
   if (ultimate.isGoldRushActive) economy.earn(m.reward);
 });
 
-function fieldBlocked() {
+function controlsBlocked() {
   return gameOver || manualPause || quizGate.isOpen || campaignDialog.open || guideDialog.open || tacticDialog.open || scoutDialog.open;
 }
+function fieldBlocked() { return controlsBlocked() || !!commands.aim; }
 function hint(message) { byId('field-hint').textContent = message; }
 const weaponGrid = byId('weapon-grid');
 const weaponDetails = {
@@ -187,6 +198,7 @@ function selectWeapon(type) {
   if (!WEAPONS[type] || gameOver || quizGate.isOpen) return;
   if (type === WeaponType.MAGIC && !upgrades.magicUnlocked) return;
   if (type !== currentWeapon) audio.play('button');
+  orderDock.cancel();
   currentWeapon = type;
   setSellMode(false);
   refreshShop();
@@ -248,6 +260,7 @@ function setSellMode(active) {
 }
 byId('btn-sell').addEventListener('click', () => {
   if (gameOver) return;
+  orderDock.cancel();
   setSellMode(!sellMode);
   refreshShop();
   hint(sellMode ? '点击已部署守卫出售' : '选择守卫，点击石台部署');
@@ -264,8 +277,9 @@ function sellAt({col, row}) {
   hint('已出售' + soldier.weapon.name + '，返还 ' + refund + ' 金');
   audio.play('sell');
 }
-input.onCellRightClick(sellAt);
+input.onCellRightClick(cell => { if (commands.aim) orderDock.cancel(); else sellAt(cell); });
 input.onCellClick(cell => {
+  if (commands.aim) { orderDock.select(cell); return; }
   if (fieldBlocked()) return;
   if (sellMode) return sellAt(cell);
   const {col, row} = cell;
@@ -339,7 +353,7 @@ function launchWave() {
 }
 byId('btn-next-wave').addEventListener('click', launchWave);
 function togglePause() {
-  if (gameOver || quizGate.isOpen || campaignDialog.open || guideDialog.open || tacticDialog.open || scoutDialog.open) return;
+  if (gameOver || commands.aim || quizGate.isOpen || campaignDialog.open || guideDialog.open || tacticDialog.open || scoutDialog.open) return;
   manualPause = !manualPause;
   syncMusicActivity();
   const btn = byId('btn-pause');
@@ -366,6 +380,8 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (campaignDialog.open || guideDialog.open || tacticDialog.open || scoutDialog.open || gameOver) return;
+  if (orderDock.key(e)) { e.preventDefault(); return; }
+  if (commands.aim) return;
   const key = e.key.toLowerCase();
   if (key === 'p') return togglePause();
   if (manualPause) return;
@@ -387,7 +403,8 @@ function refreshWaveHud() {
   const order = level.orders[index];
   const phase = byId('phase');
   phase.classList.toggle('live', live);
-  phase.querySelector('span').textContent = gameOver ? '已结算' : manualPause ? '已暂停' : live ? '交战中' : waves.waveIndex ? '整备中' : '布防中';
+  phase.querySelector('span').textContent = gameOver ? '已结算' : commands.aim ? '选点中' : manualPause ? '已暂停' : live ? '交战中' : waves.waveIndex ? '整备中' : '布防中';
+  byId('btn-pause').disabled = !!commands.aim || gameOver;
   byId('hud-wave').querySelector('b').textContent = waves.waveIndex + '/' + waves.maxWaves;
   byId('forecast-label').textContent = (live ? '当前敌情' : '下波预告') + '　' + String(index + 1).padStart(2, '0') + ' / ' + String(waves.maxWaves).padStart(2, '0');
   byId('forecast-name').textContent = order.name;
@@ -409,7 +426,8 @@ function refreshWaveHud() {
 function battleStep(dt) {
   weather.tick(dt);
   const monsters = waves.getActive();
-  soldiers.update(dt, { monsters, projectiles, effects, tactic: tactics.choice });
+  commands.update(dt);
+  soldiers.update(dt, { monsters, projectiles, effects, tactic: tactics, focusTarget: commands.focusTarget });
   projectiles.update(dt, monsters, effects);
   effects.update(dt);
   const wasLive = waves.isWaveInProgress();
@@ -417,12 +435,13 @@ function battleStep(dt) {
   recordLeaks(waves.leaks);
   if (wasLive && !waves.isWaveInProgress()) ultimate.endGoldRush();
   ultimate.update(dt, { monsters: waves.getActive(), effects, economy, canvasW: CANVAS_WIDTH, canvasH: CANVAS_HEIGHT });
+  commands.syncWave();
   if (economy.isGameOver() || waves.isVictory) {
     gameOver = true;
     syncMusicActivity();
     const won = !economy.isGameOver();
     audio.play(won ? 'victory' : 'gameover');
-    showResult(won, { waves, economy, soldiers, upgrades });
+    showResult(won, { waves, economy, soldiers, upgrades, tacticReport: commands.summary });
   } else if (!waves.isWaveInProgress()) offerTactic();
 }
 function update(dt) {
@@ -491,6 +510,7 @@ function renderBossAlert() {
 function render() {
   renderer.clear();
   renderer.drawTerrain(terrain);
+  drawOrderGround(renderer, commands, input.hoverCell);
   previewRoad();
   renderer.drawBase(map.baseCell.col, map.baseCell.row, {image: assets.get('base')});
   for (const s of soldiers.getAll()) {
@@ -503,7 +523,12 @@ function render() {
     });
     if (m.hp < m.maxHp || m.key === 'boss') renderer.drawHealthBar(m.x, m.y - m.radiusPx * 1.35, 30, m.hpRatio, '#efab77');
   }
+  drawOrderTargets(renderer, commands, input.hoverCell);
   for (const p of projectiles.getAll()) {
+    if (p.weaponType === 'support') {
+      drawSupportArrow(renderer.ctx, p);
+      continue;
+    }
     renderer.drawLine(p.x, p.y, p.x - (p._tx - p.x) * .08, p.y - (p._ty - p.y) * .08, p.color, 2);
     renderer.drawCircle(p.x, p.y, p.radius, p.color);
   }
@@ -520,9 +545,10 @@ function render() {
   const weatherText = weather.isActive ? weather.currentWeather.name + ' ' + Math.ceil(weather.remaining) + 's' : '晴朗';
   if (lastWeather !== weatherText) { byId('hud-weather').textContent = weatherText; lastWeather = weatherText; }
   input.setSnapTargets(soldiers.getAll());
+  orderDock.refresh();
   refreshWaveHud();
 }
 refreshShop();
 const loop = new GameLoop({ update, render });
 loop.start();
-window.__game = { map, economy, soldiers, waves, projectiles, effects, upgrades, ultimate, renderer, WEAPONS };
+window.__game = { map, economy, soldiers, waves, projectiles, effects, upgrades, ultimate, commands, renderer, WEAPONS };

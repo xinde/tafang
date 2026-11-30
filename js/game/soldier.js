@@ -1,7 +1,7 @@
 import { CONFIG } from '../config.js';
 import { getWeapon, WeaponType } from './weapon.js?v=balance';
-import { Projectile } from './projectile.js?v=balance';
-import { TACTICS } from './tactics.js?v=balance';
+import { Projectile } from './projectile.js?v=orders';
+import { TACTICS } from './tactics.js?v=orders';
 import { audio } from '../engine/audio.js';
 
 /**
@@ -173,7 +173,9 @@ export class Soldier {
     this._cooldown = Math.max(0, this._cooldown - dt);
 
     // 持续索敌并平滑转向目标（冷却中也在跟踪，炮塔始终朝向发射方向）
-    const target = this.acquireTarget(ctx.monsters);
+    const mark = ctx.focusTarget;
+    const target = mark?.alive && Math.hypot(mark.x - this.x, mark.y - this.y) <= this.range
+      ? mark : this.acquireTarget(ctx.monsters);
     if (target) {
       this.target = target;
       const desired = Math.atan2(target.y - this.y, target.x - this.x);
@@ -239,6 +241,19 @@ export class SoldierManager {
   add(soldier) {
     this.soldiers.push(soldier);
     return soldier;
+  }
+
+  /** 移防保留原单位和在途弹道引用，不经过购买、出售或摧毁流程。 */
+  relocate(soldier, col, row, map) {
+    if (!soldier?.alive || this.getAt(soldier.col, soldier.row) !== soldier ||
+        this.getAt(col, row) || !map.occupy(col, row)) return false;
+    map.release(soldier.col, soldier.row);
+    soldier.col = col; soldier.row = row;
+    soldier.x = (col + .5) * map.cellSize;
+    soldier.y = (row + .5) * map.cellSize;
+    soldier._cooldown = 0;
+    soldier.target = null;
+    return true;
   }
 
   removeAt(col, row) {

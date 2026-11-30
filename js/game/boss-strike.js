@@ -30,6 +30,13 @@ export class BossStrike {
     return true;
   }
 
+  evade(guard) {
+    if (!this.targets.includes(guard)) return false;
+    if (this.targets.length === 1) return this.interrupt();
+    this.targets = this.targets.filter(marked => marked !== guard);
+    return true;
+  }
+
   /** 返回 true 表示这一帧正在蓄力、释放或冰冻，暂停首领的移动和普通射击。 */
   advance(dt, guards, effects, frozen) {
     if (frozen) {

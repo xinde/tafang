@@ -7,7 +7,7 @@
  * 命中时按 weaponType / hitSfx 播放对应命中音效。
  */
 import { audio } from '../engine/audio.js';
-import { TACTICS } from './tactics.js?v=balance';
+import { TACTICS } from './tactics.js?v=orders';
 
 export class Projectile {
   /**
@@ -42,7 +42,8 @@ export class Projectile {
     this.color = o.color || '#fff';
     this.radius = o.radius || 4;
     this.weaponType = o.weaponType || null;
-    this.tactic = o.tactic;
+    this.tacticState = typeof o.tactic === 'object' ? o.tactic : null;
+    this.tactic = this.tacticState ? this.tacticState.choice : o.tactic;
     this.hitSfx = o.hitSfx || null;
     this.source = o.source || null; // 开火者（远程敌人弹道：击杀防御塔后据此回血）
     this.alive = true;
@@ -128,18 +129,21 @@ export class Projectile {
     if (this.aoe > 0) {
       const shattered = this.tactic === 'shatter' && this.weaponType === 'cannon' && this.target?.consumeFrost?.();
       const radius = this.aoe * (shattered ? TACTICS.shatter.radiusScale : 1);
+      if (shattered) this.tacticState?.recordCombo('shatter');
       for (const m of monsters) {
         if (!m.alive) continue;
         const multiplier = m === this.target || shattered ? 1 : this.splashFactor;
         if (Math.hypot(m.x - this.x, m.y - this.y) <= radius) this._applyHit(m, this.damage * multiplier, effects);
       }
-      if (effects) effects.spawnBlast(this.x, this.y, radius, shattered ? '#b5efef' : this.color);
+      if (shattered && effects?.spawnShards) effects.spawnShards(this.x,this.y,radius);
+      else if (effects) effects.spawnBlast(this.x, this.y, radius, shattered ? '#b5efef' : this.color);
     } else {
       // 单体：只伤目标（若仍活着）
       if (this.target && this.target.alive) {
         const damage = this.tactic === 'volley' && this.weaponType === 'arrow' && this.source?.volleyDamage
           ? this.source.volleyDamage(this.target, this.damage) : this.damage;
         if (damage > this.damage) {
+          this.tacticState?.recordCombo('volley');
           this.color = '#ffe3a1';
           effects?.spawnBlast(this.target.x, this.target.y, 14, this.color);
         }

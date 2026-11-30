@@ -1,5 +1,5 @@
 import { CONFIG } from '../config.js';
-import { Projectile } from './projectile.js?v=balance';
+import { Projectile } from './projectile.js?v=orders';
 
 /**
  * 怪兽类型模板。每种类型决定基础血量/速度/金币奖励/体型/颜色/护甲。

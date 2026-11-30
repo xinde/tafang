@@ -20,6 +20,7 @@ export class Input {
 
     /** 当前悬停/预览的网格单元 {col,row}，不在画布内为 null */
     this.hoverCell = null;
+    this.orderAim = null;
 
     // 视口变换（与 Renderer 共享）：屏幕像素 -> 逻辑坐标
     this.viewScale = 1;
@@ -80,6 +81,13 @@ export class Input {
     this._snapTargets = targets || [];
   }
 
+  setOrderAim(mode) {
+    if (this.orderAim === mode) return;
+    this.orderAim = mode;
+    this.hoverCell = null;
+    this._clearLongPress();
+  }
+
   /** 屏幕坐标 -> 网格坐标，越界返回 null */
   _clientToCell(clientX, clientY, { snap = false } = {}) {
     const rect = this.canvas.getBoundingClientRect();
@@ -102,8 +110,9 @@ export class Input {
     }
 
     // 吸格：仅触摸时启用（方便手指点中已有塔），桌面端鼠标不吸附
-    const snapped = snap ? this._snapToTarget(col, row, x, y) : null;
-    return snapped || { col, row };
+    const snapToPad = snap && this.orderAim !== 'road' && this.orderAim !== 'enemy';
+    const snapped = snapToPad ? this._snapToTarget(col, row, x, y) : null;
+    return {col: snapped?.col ?? col, row: snapped?.row ?? row, x, y};
   }
 
   /** 检查是否应该吸附到某个目标格子（基于像素距离） */
@@ -149,7 +158,7 @@ export class Input {
   // ---- 触摸处理 ----
 
   _handleTouchStart(e) {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1) { this._handleTouchCancel(); return; }
     e.preventDefault();
     const t = e.touches[0];
     const cell = this._clientToCell(t.clientX, t.clientY, { snap: true });
@@ -163,7 +172,7 @@ export class Input {
     if (this._onMove) this._onMove(cell);
 
     // 空地上按住可持续预览。只有已有塔可以长按出售。
-    if (cell && this._snapTargets.some(t => t.col === cell.col && t.row === cell.row)) {
+    if (!this.orderAim && cell && this._snapTargets.some(t => t.col === cell.col && t.row === cell.row)) {
       this._longPressTimer = setTimeout(() => {
         this._longPressFired = true;
         if (this._onRightClick) this._onRightClick(cell);
@@ -208,7 +217,8 @@ export class Input {
     }
 
     // tap = 放置，使用松手时的格子（更准确反映用户意图）
-    const cell = this.hoverCell;
+    const touch = e.changedTouches?.[0];
+    const cell = touch ? this._clientToCell(touch.clientX, touch.clientY, {snap:true}) : this.hoverCell;
     if (cell && this._onClick) {
       this._onClick(cell);
     }

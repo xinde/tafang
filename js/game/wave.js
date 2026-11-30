@@ -1,6 +1,6 @@
-import { Monster, MonsterType } from './monster.js?v=balance';
+import { Monster, MonsterType } from './monster.js?v=orders';
 import { audio } from '../engine/audio.js';
-import { BossStrike } from './boss-strike.js';
+import { BossStrike } from './boss-strike.js?v=orders';
 
 // 进阶怪兽类型按 key 索引，供关卡配置 distribution 引用（type -> MonsterType）
 const ADVANCED_BY_KEY = {
@@ -100,6 +100,12 @@ export class WaveManager {
       if (strike.interrupt()) interrupted++;
     }
     return interrupted;
+  }
+
+  evadeBossStrikes(guard) {
+    let evaded = 0;
+    for (const strike of this.bossWarnings) if (strike.evade(guard)) evaded++;
+    return evaded;
   }
 
   get earlyBonus() {
