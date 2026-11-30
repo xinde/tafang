@@ -176,6 +176,14 @@ export class Renderer {
       ctx.arc(x, y, radius + 3, 0, Math.PI * 2);
       ctx.stroke();
     }
+    if (opts.sealed) {
+      const {ctx} = this;
+      const cx = Math.round(x + radius * .78), cy = Math.round(y - radius * .65);
+      ctx.fillStyle = '#493650'; ctx.fillRect(cx - 5, cy - 5, 10, 10);
+      ctx.strokeStyle = '#e4b4ff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx, cy - 4); ctx.lineTo(cx + 3, cy);
+      ctx.lineTo(cx, cy + 4); ctx.lineTo(cx - 3, cy); ctx.closePath(); ctx.stroke();
+    }
   }
 
   /** 通用线段（弹道轨迹/连线） */

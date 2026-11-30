@@ -45,6 +45,10 @@ export class EffectManager {
     });
   }
 
+  spawnArc(x, y, endX, endY) {
+    this.effects.push({kind:'arc', x, y, endX, endY, life:.15, maxLife:.15});
+  }
+
   /** 怪兽死亡爆裂 */
   spawnDeath(x, y, color = '#e05555') {
     this.effects.push({
@@ -104,6 +108,13 @@ export class EffectManager {
         ctx.beginPath();
         ctx.arc(e.x, e.y, r, e.angle - 0.7, e.angle + 0.7);
         ctx.stroke();
+      } else if (e.kind === 'arc') {
+        const dx = e.endX - e.x, dy = e.endY - e.y;
+        ctx.beginPath(); ctx.moveTo(e.x, e.y);
+        ctx.lineTo(e.x + dx * .4 - dy * .07, e.y + dy * .4 + dx * .07);
+        ctx.lineTo(e.x + dx * .62 + dy * .06, e.y + dy * .62 - dx * .06);
+        ctx.lineTo(e.endX, e.endY);
+        ctx.lineWidth = 3; ctx.strokeStyle = '#f1f6a0'; ctx.stroke();
       } else if (e.kind === 'death') {
         const r = 6 + (1 - t) * 18;
         ctx.strokeStyle = e.color;

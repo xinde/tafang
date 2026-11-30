@@ -1,5 +1,5 @@
 import { paintRoutePreview } from './engine/terrain.js?v=12maps';
-import { UPGRADE_DEFS, UPGRADE_KEYS } from './game/upgrade.js';
+import { UPGRADE_DEFS, UPGRADE_KEYS } from './game/upgrade.js?v=balance';
 import { StageChallenge, challengeInfo } from './game/stage-challenge.js';
 
 const byId = id => document.getElementById(id);

@@ -7,7 +7,7 @@
  * 命中时按 weaponType / hitSfx 播放对应命中音效。
  */
 import { audio } from '../engine/audio.js';
-import { TACTICS } from './tactics.js';
+import { TACTICS } from './tactics.js?v=balance';
 
 export class Projectile {
   /**
@@ -33,8 +33,11 @@ export class Projectile {
     this.speed = o.speed;
     this.damage = o.damage;
     this.aoe = o.aoe || 0;
+    this.splashFactor = o.splashFactor ?? 1;
     this.pierce = o.pierce || 0;
+    this.bonusPerArmor = o.bonusPerArmor || 0;
     this.slow = o.slow || null;
+    this.seal = o.seal || null;
     this.chain = o.chain || null;
     this.color = o.color || '#fff';
     this.radius = o.radius || 4;
@@ -76,10 +79,12 @@ export class Projectile {
   _applyHit(monster, damage, effects) {
     if (!monster || !monster.alive) return 0;
     const wasAlive = monster.alive;
-    const dmg = monster.takeDamage(damage, this.pierce);
+    const pierced = Math.min(this.pierce, monster.armor || 0);
+    const dmg = monster.takeDamage(damage + pierced * this.bonusPerArmor, this.pierce);
     // 命中致死且存在击杀者（远程敌人弹道）：记录到目标上，供 wave 层做"击杀回血"结算
     if (wasAlive && !monster.alive && this.source) monster.killedBy = this.source;
     if (this.slow) monster.applySlow(this.slow.factor, this.slow.duration);
+    if (this.seal) monster.applySeal(this.seal);
     if (effects && dmg > 0) effects.spawnDamage(monster.x, monster.y, dmg, this.color);
     return dmg;
   }
@@ -102,6 +107,7 @@ export class Projectile {
       }
       if (!next) break;
       hit.add(next);
+      effects?.spawnArc?.(current.x, current.y, next.x, next.y);
       current = next;
       chainDamage = Math.max(1, Math.round(chainDamage * this.chain.falloff));
       this._applyHit(next, chainDamage, effects);
@@ -124,7 +130,8 @@ export class Projectile {
       const radius = this.aoe * (shattered ? TACTICS.shatter.radiusScale : 1);
       for (const m of monsters) {
         if (!m.alive) continue;
-        if (Math.hypot(m.x - this.x, m.y - this.y) <= radius) this._applyHit(m, this.damage, effects);
+        const multiplier = m === this.target || shattered ? 1 : this.splashFactor;
+        if (Math.hypot(m.x - this.x, m.y - this.y) <= radius) this._applyHit(m, this.damage * multiplier, effects);
       }
       if (effects) effects.spawnBlast(this.x, this.y, radius, shattered ? '#b5efef' : this.color);
     } else {

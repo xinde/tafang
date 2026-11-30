@@ -1,6 +1,6 @@
-import { CONFIG, CANVAS_WIDTH, CANVAS_HEIGHT } from './config.js';
+import { CONFIG, CANVAS_WIDTH, CANVAS_HEIGHT } from './config.js?v=balance';
 import { GameLoop } from './engine/loop.js';
-import { Renderer } from './engine/renderer.js?v=tactics';
+import { Renderer } from './engine/renderer.js?v=balance';
 import { paintTerrain } from './engine/terrain.js?v=12maps';
 import { Input } from './engine/input.js';
 import { audio } from './engine/audio.js';
@@ -9,19 +9,20 @@ import { assets } from './engine/assets.js';
 import { GameMap } from './game/map.js?v=tactics';
 import { StageRotation } from './game/stage-rotation.js?v=tactics';
 import { Economy } from './game/economy.js?v=music-repair';
-import { Soldier, SoldierManager } from './game/soldier.js?v=pad-fix';
-import { WaveManager, campaignWaves } from './game/wave.js?v=pad-fix';
-import { ProjectileManager } from './game/projectile.js?v=pad-fix';
-import { EffectManager } from './game/effects.js?v=music-repair';
-import { WEAPONS, WeaponType } from './game/weapon.js';
-import { UpgradeManager, UPGRADE_DEFS } from './game/upgrade.js';
-import { initQuizPanel } from './quiz-panel.js';
-import { BattleTactics } from './game/tactics.js';
-import { initTacticChoice, initGuardOrders, tacticDialog } from './battle-panel.js';
+import { Soldier, SoldierManager } from './game/soldier.js?v=balance';
+import { WaveManager, campaignWaves } from './game/wave.js?v=balance';
+import { ProjectileManager } from './game/projectile.js?v=balance';
+import { EffectManager } from './game/effects.js?v=balance';
+import { WEAPONS, WeaponType } from './game/weapon.js?v=balance';
+import { UpgradeManager, UPGRADE_DEFS } from './game/upgrade.js?v=balance';
+import { initQuizPanel } from './quiz-panel.js?v=balance';
+import { BattleTactics } from './game/tactics.js?v=balance';
+import { initTacticChoice, initGuardOrders, tacticDialog } from './battle-panel.js?v=balance';
 import { drawBossWarnings } from './engine/boss-warning.js';
 import { WeatherManager, WeatherFX } from './game/weather.js';
-import { UltimateManager, UltimateType, ULTIMATE_DEFS } from './game/ultimate.js?v=music-repair';
-import { initCampaign, campaignDialog, guideDialog } from './campaign.js?v=tactics';
+import { UltimateManager, UltimateType, ULTIMATE_DEFS } from './game/ultimate.js?v=balance';
+import { initCampaign, campaignDialog, guideDialog } from './campaign.js?v=balance';
+import { ENEMY_INTEL, initScouting } from './scouting.js';
 
 const byId = id => document.getElementById(id);
 async function loadConfig(name) {
@@ -49,10 +50,11 @@ const soldiers = new SoldierManager();
 const level = campaignWaves(waveConfig, stage);
 const tactics = new BattleTactics();
 const waves = new WaveManager(map, level, { soldiers, tactics });
+const scoutDialog = initScouting(waves, level);
 const projectiles = new ProjectileManager();
 const effects = new EffectManager();
 const upgrades = new UpgradeManager();
-const ultimate = new UltimateManager({economy, soldiers, effects, basePosition: map.getPathPosition(map.getPathLength())});
+const ultimate = new UltimateManager({economy, soldiers, effects, basePosition: map.getPathPosition(map.getPathLength())}, stage.difficulty);
 const weather = new WeatherManager({
   ...weatherConfig, weathers: weatherConfig.weathers.filter(w => stage.weather.includes(w.key)),
 });
@@ -95,8 +97,7 @@ else window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
 const weaponOrder = Object.values(WeaponType);
-const enemyNames = { normal: '青泥怪', fast: '快狼', tank: '石像', swarm: '夜蝠', armored: '铁卫', mage: '巫师', archer: '骷髅弓手', boss: '领主' };
-const sprites = ['base', ...weaponOrder.map(t => 'turret_' + t), ...Object.keys(enemyNames).map(t => 'monster_' + t)];
+const sprites = ['base', ...weaponOrder.map(t => 'turret_' + t), ...Object.keys(ENEMY_INTEL).map(t => 'monster_' + t)];
 assets.setManifest(Object.fromEntries(sprites.map(key => [key, 'assets/img/' + key + '.svg'])));
 assets.load();
 const sounds = ['fire_sword','fire_arrow','fire_cannon','fire_magic','hit_arrow','hit_cannon','hit_magic',
@@ -155,19 +156,19 @@ function recomputeSoldiers() {
   const mul = combinedMultipliers();
   for (const soldier of soldiers.getAll()) soldier.recompute(mul);
 }
-weather.setOnWeatherChange(recomputeSoldiers);
+weather.setOnWeatherChange(() => { recomputeSoldiers(); refreshWeaponDetail(); });
 waves.setOnKill(m => {
   ultimate.onKill(m.key === 'boss');
   if (ultimate.isGoldRushActive) economy.earn(m.reward);
 });
 
 function fieldBlocked() {
-  return gameOver || manualPause || quizGate.isOpen || campaignDialog.open || guideDialog.open || tacticDialog.open;
+  return gameOver || manualPause || quizGate.isOpen || campaignDialog.open || guideDialog.open || tacticDialog.open || scoutDialog.open;
 }
 function hint(message) { byId('field-hint').textContent = message; }
 const weaponGrid = byId('weapon-grid');
 const weaponDetails = {
-  sword: '贴身斩击', arrow: '单体速射', cannon: '范围溅射', magic: '秘术连弹',
+  sword: '前排引火', arrow: '单体速射', cannon: '范围溅射', magic: '封印远敌',
   sniper: '远程穿甲', frost: '减速控制', storm: '连锁闪电',
 };
 
@@ -191,6 +192,13 @@ function selectWeapon(type) {
   refreshShop();
   hint(economy.canAfford(WEAPONS[type].cost) ? '点击石台部署' + WEAPONS[type].name : '金币不足，击杀敌人可获得金币');
 }
+function refreshWeaponDetail() {
+  const w = WEAPONS[currentWeapon], mul = combinedMultipliers();
+  const fmt = n => String(Number(n.toFixed(2)));
+  byId('weapon-desc').textContent = w.name + '　' + fmt(w.range * mul.rangeMul / CONFIG.CELL_SIZE) + ' 格 · ' +
+    fmt(w.damage * mul.damageMul) + ' 伤害 · ' + fmt(w.fireRate * mul.fireRateMul) + ' 次/秒';
+  byId('weapon-role').textContent = w.desc;
+}
 function refreshShop() {
   byId('hud-gold').querySelector('b').textContent = economy.gold;
   byId('hud-lives').querySelector('b').textContent = economy.baseLives + '/' + economy.maxLives;
@@ -204,13 +212,12 @@ function refreshShop() {
     btn.querySelector('.cost').innerHTML = locked ? icon('lock') : icon('coin') + w.cost;
     btn.setAttribute('aria-label', w.name + '，' + weaponDetails[type] + '，' + (locked ? '需解锁' : w.cost + ' 金币'));
   }
-  const w = WEAPONS[currentWeapon];
-  const range = Number((w.range / CONFIG.CELL_SIZE).toFixed(1));
-  byId('weapon-desc').textContent = w.name + '　' + range + ' 格射程 · ' + w.damage + ' 伤害 · ' + w.fireRate + ' 次/秒';
+  refreshWeaponDetail();
   const unlock = byId('btn-unlock-magic');
   unlock.classList.toggle('hidden', upgrades.magicUnlocked);
   unlock.disabled = !economy.canAfford(upgrades.getMagicUnlockCost());
-  unlock.textContent = '解锁秘术师 ' + upgrades.getMagicUnlockCost() + ' 金 · 部署 ' + WEAPONS.magic.cost + ' 金';
+  unlock.textContent = '解锁秘术师 ' + upgrades.getMagicUnlockCost() + ' 金 · 每座 ' + WEAPONS.magic.cost + ' 金';
+  unlock.title = WEAPONS.magic.desc;
   for (const btn of document.querySelectorAll('.up-btn')) {
     const key = btn.dataset.up, def = UPGRADE_DEFS[key], lv = upgrades.getLevel(key);
     const cost = upgrades.getCost(key), maxed = !upgrades.canBuy(key);
@@ -252,7 +259,7 @@ function sellAt({col, row}) {
   soldiers.removeAt(col, row);
   map.release(col, row);
   if (orders.selected === soldier) orders.select(null);
-  const refund = tactics.saleRefund(soldier.cost);
+  const refund = tactics.saleRefund(soldier.cost, waves);
   economy.refund(refund);
   hint('已出售' + soldier.weapon.name + '，返还 ' + refund + ' 金');
   audio.play('sell');
@@ -292,10 +299,11 @@ const quizGate = initQuizPanel({config: quizConfig, upgrades, economy, isGameOve
 
 const ultBar = byId('ultimate-bar');
 function tryUltimate(type) {
-  if (fieldBlocked() || !waves.isWaveInProgress() || !ultimate.activate(type)) return;
+  if (fieldBlocked() || !ultimate.activate(type, waves)) return;
   if (type === UltimateType.FREEZE && waves.interruptBossStrikes()) hint('冰冻打断了首领冲击');
   audio.play('upgrade');
   if (type === UltimateType.REPAIR) hint('抢修完成，城堡和守卫耐久已回满');
+  if (type === UltimateType.GOLD_RUSH) hint(waves.isWaveInProgress() ? '淘金已开启，本波余下击杀奖励翻倍' : '淘金已备好，下一波击杀奖励翻倍');
 }
 byId('interrupt-strike').addEventListener('click', () => tryUltimate(UltimateType.FREEZE));
 for (const def of Object.values(ULTIMATE_DEFS)) {
@@ -311,12 +319,13 @@ for (const def of Object.values(ULTIMATE_DEFS)) {
 function refreshUltimate() {
   byId('energy-count').textContent = ultimate.energy + ' / 100';
   byId('energy-fill').style.width = (ultimate.energyRatio * 100) + '%';
-  const inBattle = waves.isWaveInProgress() && !fieldBlocked();
+  const available = !fieldBlocked();
   for (const btn of ultBar.children) {
     const type = btn.dataset.ult;
-    btn.disabled = !inBattle || !ultimate.canActivate(type);
+    btn.disabled = !available || !ultimate.canActivate(type, waves);
+    btn.classList.toggle('is-active', type === ultimate.activeUltimate);
     if (type === UltimateType.REPAIR) {
-      btn.title = inBattle && ultimate.isReady && btn.disabled ? '所有设施耐久已满，保留能量' : btn.getAttribute('aria-label');
+      btn.title = available && waves.waveIndex > 0 && ultimate.isReady && btn.disabled ? '所有设施耐久已满，保留能量' : btn.getAttribute('aria-label');
     }
   }
 }
@@ -330,7 +339,7 @@ function launchWave() {
 }
 byId('btn-next-wave').addEventListener('click', launchWave);
 function togglePause() {
-  if (gameOver || quizGate.isOpen || campaignDialog.open || guideDialog.open || tacticDialog.open) return;
+  if (gameOver || quizGate.isOpen || campaignDialog.open || guideDialog.open || tacticDialog.open || scoutDialog.open) return;
   manualPause = !manualPause;
   syncMusicActivity();
   const btn = byId('btn-pause');
@@ -356,7 +365,7 @@ window.addEventListener('keydown', e => {
     if (quizGate.isActive && i >= 0 && i < quizGate.question.options.length) quizGate.submit(i);
     return;
   }
-  if (campaignDialog.open || guideDialog.open || tacticDialog.open || gameOver) return;
+  if (campaignDialog.open || guideDialog.open || tacticDialog.open || scoutDialog.open || gameOver) return;
   const key = e.key.toLowerCase();
   if (key === 'p') return togglePause();
   if (manualPause) return;
@@ -371,7 +380,7 @@ function refreshWaveHud() {
   const countdown = Math.ceil(waves.nextWaveIn);
   const blocked = fieldBlocked();
   const state = [waves.waveIndex, waves.remainingEnemies, countdown, blocked, manualPause, gameOver,
-    ultimate.canActivate(UltimateType.REPAIR)].join('/');
+    waves.getActive().length > 0, ultimate.canActivate(UltimateType.REPAIR), tactics.hasFreeSale(waves)].join('/');
   if (state === lastWaveState) return;
   lastWaveState = state;
   const index = Math.min(level.orders.length - 1, live ? waves.waveIndex - 1 : waves.waveIndex);
@@ -388,7 +397,8 @@ function refreshWaveHud() {
   const portraitSrc = 'assets/img/monster_' + portrait + '.svg';
   const portraitImg = byId('forecast-portrait');
   if (portraitImg.getAttribute('src') !== portraitSrc) portraitImg.src = portraitSrc;
-  byId('forecast-detail').textContent = Object.entries(counts).map(([key, n]) => enemyNames[key] + ' ×' + n).join(' · ');
+  byId('forecast-detail').textContent = Object.entries(counts).map(([key, n]) => ENEMY_INTEL[key].name + ' ×' + n).join(' · ');
+  if (tactics.choice === 'salvage') byId('sell-rate').textContent = tactics.hasFreeSale(waves) ? '本次出售全额返还' : '出售返还 80%';
   const btn = byId('btn-next-wave');
   btn.disabled = blocked || live || waves.waveIndex >= waves.maxWaves;
   btn.querySelector('span').textContent = gameOver ? '战斗结束' : live ? '余 ' + waves.remainingEnemies + ' 敌' :
@@ -402,9 +412,10 @@ function battleStep(dt) {
   soldiers.update(dt, { monsters, projectiles, effects, tactic: tactics.choice });
   projectiles.update(dt, monsters, effects);
   effects.update(dt);
+  const wasLive = waves.isWaveInProgress();
   waves.update(dt, economy, effects, projectiles, weather.modifiers.monsterSpeedMul, ultimate.isFreezeActive);
   recordLeaks(waves.leaks);
-  if (!waves.isWaveInProgress()) ultimate.endGoldRush();
+  if (wasLive && !waves.isWaveInProgress()) ultimate.endGoldRush();
   ultimate.update(dt, { monsters: waves.getActive(), effects, economy, canvasW: CANVAS_WIDTH, canvasH: CANVAS_HEIGHT });
   if (economy.isGameOver() || waves.isVictory) {
     gameOver = true;
@@ -488,7 +499,7 @@ function render() {
   }
   for (const m of waves.getActive()) {
     renderer.drawMonster(m.x, m.y, m.radiusPx, {
-      image: assets.get('monster_' + m.key), color: m.color, slowed: m.isSlowed, distance: m.dist,
+      image: assets.get('monster_' + m.key), color: m.color, slowed: m.isSlowed, sealed: m.sealRemaining > 0, distance: m.dist,
     });
     if (m.hp < m.maxHp || m.key === 'boss') renderer.drawHealthBar(m.x, m.y - m.radiusPx * 1.35, 30, m.hpRatio, '#efab77');
   }

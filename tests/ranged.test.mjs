@@ -239,8 +239,7 @@ test('远程伤害随波次递增（BOSS）', () => {
 
 // ---------- 防御塔基础属性 ----------
 test('防御塔血量：初始满血、hpRatio 正确、护甲无关的固定扣血', () => {
-  const map = new GameMap();
-  const tower = new Soldier(2, 0, WeaponType.SWORD);
+  const tower = new Soldier(2, 0, WeaponType.ARROW);
   assert.equal(tower.hp, CONFIG.SOLDIER_MAX_HP, '塔初始满血');
   assert.equal(tower.hpRatio, 1, '满血 ratio 为 1');
   tower.takeDamage(30);

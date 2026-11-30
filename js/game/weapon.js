@@ -1,4 +1,4 @@
-import { CONFIG } from '../config.js';
+import { CONFIG } from '../config.js?v=balance';
 
 /**
  * 武器类型定义。每种武器决定士兵的 range/damage/fireRate/弹道行为。
@@ -13,7 +13,7 @@ export const WeaponType = {
   SWORD: 'sword',   // 近战剑：短程、高伤、即时光圈斩击，无弹道
   ARROW: 'arrow',   // 弓箭：远程、中伤、快攻速、快速追踪弹道
   CANNON: 'cannon', // 炮击：远程、高伤、慢攻速、范围溅射弹道
-  MAGIC: 'magic',   // 魔法：远程、稳定输出、快速追踪弹（需在升级面板解锁）
+  MAGIC: 'magic',   // 秘术师：远程快速追踪弹，给远射单位施加符印
   SNIPER: 'sniper', // 狙击：超远程、单发高伤、护甲穿透，极慢攻速（克制硬甲/Boss）
   FROST: 'frost',   // 寒冰：中程低伤、命中减速，控制辅助
   STORM: 'storm',   // 雷霆：中程、链式闪电跳跃多目标，对群
@@ -31,7 +31,9 @@ export const WEAPONS = {
     aoe: 0,                         // 溅射半径（像素），0 = 单体
     color: '#e8d24a',
     cost: CONFIG.SOLDIER_COST,
-    desc: '短程高伤，即时斩击',
+    maxHp: 145,
+    drawsFire: true,
+    desc: '耐久 145，在敌方射程内优先承受远程普攻。适合在弯道保护后排。',
   },
   [WeaponType.ARROW]: {
     type: WeaponType.ARROW,
@@ -44,7 +46,7 @@ export const WEAPONS = {
     aoe: 0,
     color: '#4aa3e8',
     cost: CONFIG.SOLDIER_COST + 10,
-    desc: '远程快射，单体追踪箭',
+    desc: '快速追击单个目标。适合追快狼，遇到厚甲可搭配穿甲弩。',
   },
   [WeaponType.CANNON]: {
     type: WeaponType.CANNON,
@@ -55,23 +57,26 @@ export const WEAPONS = {
     fireRate: 0.6,
     projectileSpeed: 220,
     aoe: CONFIG.CELL_SIZE * 1.2,    // 范围溅射
+    splashFactor: .70,
     projRadius: 6,
     color: '#e07b3a',
     cost: CONFIG.SOLDIER_COST + 30,
-    desc: '远程重炮，范围溅射',
+    desc: '主目标承受全伤，附近敌人承受 70% 基础伤害。适合密集队列。',
   },
   [WeaponType.MAGIC]: {
     type: WeaponType.MAGIC,
     name: '秘术师',
-    tag: '稳定',
-    range: CONFIG.CELL_SIZE * 3.2,
+    tag: '封印',
+    range: CONFIG.CELL_SIZE * 4,
     damage: 10,
     fireRate: 2.0,
     projectileSpeed: 520,
     aoe: 0,
     color: '#b06ae0',
     cost: CONFIG.SOLDIER_COST + 25,
-    desc: '远程快弹，稳定输出（需解锁）',
+    seal: {duration: 2, shotFactor: .70, healFactor: .50},
+    specialty: { key:'casters', label:'优先远敌' },
+    desc: '符印持续 2 秒。敌方远射对守卫的伤害降低 30%，击破守卫时的回血减半。',
   },
   [WeaponType.SNIPER]: {
     type: WeaponType.SNIPER,
@@ -82,11 +87,13 @@ export const WEAPONS = {
     fireRate: 0.5,                  // 极慢攻速（2 秒一发）
     projectileSpeed: 720,           // 高速子弹
     aoe: 0,
-    pierce: 6,                      // 护甲穿透：全额打穿 ARMORED(4)/BOSS(6)
+    pierce: 8,                      // 覆盖战役后段铁卫和领主的成长护甲
+    bonusPerArmor: 1,
     projRadius: 3,
     color: '#e04848',
     cost: CONFIG.SOLDIER_COST + 50,
-    desc: '超远程穿甲，克制硬甲与 Boss',
+    specialty: { key:'armor', label:'优先重甲' },
+    desc: '每穿透 1 点实际护甲额外造成 1 伤，最多穿透 8 点。默认优先重甲，同甲优先高生命。',
     fireSfx: 'fire_cannon',
     hitSfx: 'hit_cannon',
   },
@@ -103,7 +110,8 @@ export const WEAPONS = {
     projRadius: 4,
     color: '#5fd0e8',
     cost: CONFIG.SOLDIER_COST + 20,
-    desc: '减速控场，辅助全队输出',
+    specialty: { key:'runners', label:'优先快敌' },
+    desc: '减速 50%，持续 1.5 秒。优先拦住尚未减速的快敌，适合为炮塔争取时间。',
     fireSfx: 'fire_magic',
     hitSfx: 'hit_magic',
   },
@@ -116,11 +124,11 @@ export const WEAPONS = {
     fireRate: 1.4,
     projectileSpeed: 620,
     aoe: 0,
-    chain: { count: 3, range: CONFIG.CELL_SIZE * 2.2, falloff: 0.7 }, // 链式跳跃 3 个额外目标
+    chain: { count: 3, range: CONFIG.CELL_SIZE * 2.6, falloff: 0.7 },
     projRadius: 4,
     color: '#a8e04a',
-    cost: CONFIG.SOLDIER_COST + 45,
-    desc: '链式闪电，清理成群目标',
+    cost: CONFIG.SOLDIER_COST + 40,
+    desc: '每跳最多跨 2.6 格，最多命中 4 个不同目标。适合蝠群和间隔较开的混编队。',
     fireSfx: 'fire_magic',
     hitSfx: 'hit_magic',
   },

@@ -1,4 +1,4 @@
-import { Monster, MonsterType } from './monster.js?v=pad-fix';
+import { Monster, MonsterType } from './monster.js?v=balance';
 import { audio } from '../engine/audio.js';
 import { BossStrike } from './boss-strike.js';
 
@@ -65,6 +65,18 @@ export class WaveManager {
   /** 是否有波正在进行（仍在生成或场上还有怪兽） */
   isWaveInProgress() {
     return this.spawning || this.active.length > 0;
+  }
+
+  /** 战役预告直接复用实际出兵参数，同名敌人在该波只列一次。 */
+  scoutWave(index) {
+    if (!this._config.orders?.[index - 1]) return [];
+    const roster = new Map();
+    for (const unit of this._buildWave(index)) {
+      const row = roster.get(unit.key);
+      if (row) row.count++;
+      else roster.set(unit.key, {...unit, count:1});
+    }
+    return [...roster.values()];
   }
 
   /** 距离自动开下一波的剩余秒数（仅波间有效） */
@@ -301,7 +313,7 @@ export class WaveManager {
           continue;
         }
       }
-      const speedMul = m.updateRanged(dt, monsterCombat); // 攻击中返回 moveFactor（缓慢移动）
+      const speedMul = frozen ? 0 : m.updateRanged(dt, monsterCombat);
       m.update(dt, { speedMul: speedMul * monsterSpeedMul });   // 边打边走，天气影响速度
     }
 
